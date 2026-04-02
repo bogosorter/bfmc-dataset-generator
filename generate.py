@@ -8,7 +8,7 @@ BACKGROUND_PATH = "backgrounds"
 SIGNS_PATH = "signs"
 OUTPUT_PATH = "output"
 DISTRACTORS_PATH = "distractors"
-IMAGES = 2048
+IMAGES = 4096
 SPLIT = 0.8
 
 # Load all backgrounds
@@ -90,7 +90,7 @@ def crop_to_content(image: Image.Image):
 
 
 def place(image: Image.Image, background: Image.Image):
-    width = max(0.05, min(0.20, random.gauss(0.15, 0.2)))
+    width = max(0.05, min(0.18, random.gauss(0.15, 0.2)))
     image = size(image, width=width, background=background)
 
     x_shear = max(-0.2, min(0.2, random.gauss(0, 0.1)))
@@ -107,8 +107,8 @@ def place(image: Image.Image, background: Image.Image):
     radius = max(
         0,
         min(
-            2 * image.width / factor,
-            int(random.gauss(1.3 * image.width / factor, 1 * image.width / factor)),
+            1.5 * image.width / factor,
+            int(random.gauss(1 * image.width / factor, 1 * image.width / factor)),
         ),
     )
     image = blur(image, radius=radius)
