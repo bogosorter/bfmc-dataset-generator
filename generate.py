@@ -1,14 +1,15 @@
 import os
 import random
+from turtle import back
 import yaml
 from PIL import Image, ImageFilter, ImageEnhance
 
 BACKGROUND_PATH = 'backgrounds'
 SIGNS_PATH = 'signs'
 OUTPUT_PATH = 'output'
-IMAGES = 1024
+DISTRACTORS_PATH = 'distractors'
+IMAGES = 2048
 SPLIT = 0.8
-
 
 # Load all backgrounds
 backgrounds: list[Image.Image] = []
@@ -25,6 +26,13 @@ for filename in os.listdir(SIGNS_PATH):
         sign = Image.open(os.path.join(SIGNS_PATH, filename))
         signs.append(sign)
         names.append(os.path.splitext(filename)[0])
+
+# Load all distractors
+distractors: list[Image.Image] = []
+for filename in os.listdir(DISTRACTORS_PATH):
+    if filename.endswith('.jpg') or filename.endswith('.png'):
+        distractor = Image.open(os.path.join(DISTRACTORS_PATH, filename))
+        distractors.append(distractor)
 
 # Define a set of filters to improve the realism of the generated images
 
@@ -71,6 +79,36 @@ def crop_to_content(image: Image.Image):
         return image.crop(bbox)
     return image
 
+def place(image: Image.Image, background: Image.Image):
+    width = max(0.05, min(0.20, random.gauss(0.15, 0.2)))
+    image = size(image, width=width, background=background)
+
+    x_shear = max(-0.2, min(0.2, random.gauss(0, 0.1)))
+    y_shear = max(-0.2, min(0.2, random.gauss(0, 0.1)))
+    image = skew(image, x_shear=x_shear, y_shear=y_shear)
+
+    angle = random.gauss(0, 15)
+    image = rotation(image, angle=angle)
+
+    factor = max(0.3, min(1.2, random.gauss(0.75, 0.4)))
+    image = brightness(image, factor=factor)
+
+    factor = 30
+    radius = max(0, min(2 * image.width / factor, int(random.gauss(1.3 * image.width / factor, 1 * image.width / factor))))
+    image = blur(image, radius=radius)
+
+    # Randomly position the sign on the background
+    max_x = background.width - image.width
+    max_y = background.height - image.height
+    x = random.randint(0, max_x)
+    y = random.randint(0, max_y)
+
+    # Paste the sign onto the background
+    image = crop_to_content(image)
+    background.paste(image, (x, y), image)
+
+    return background, (x, y, image.width, image.height)
+
 os.makedirs(f'{OUTPUT_PATH}/images/train', exist_ok=True)
 os.makedirs(f'{OUTPUT_PATH}/images/val', exist_ok=True)
 os.makedirs(f'{OUTPUT_PATH}/labels/train', exist_ok=True)
@@ -89,56 +127,28 @@ def generate(n: int, images_path: str, labels_path: str):
         # Select a random background and sign, along with their indices
         bindex = random.randint(0, len(backgrounds) - 1)
         sindex = random.randint(0, len(signs) - 1)
+        dindex = random.randint(0, len(distractors) - 1)
         background = backgrounds[bindex]
         sign = signs[sindex]
+        distractor = distractors[dindex]
 
-        width = max(0.1, min(0.35, random.gauss(0.25, 0.2)))
-        sign = size(sign, width=width, background=background)
-
-        x_shear = max(-0.2, min(0.2, random.gauss(0, 0.1)))
-        y_shear = max(-0.2, min(0.2, random.gauss(0, 0.1)))
-        sign = skew(sign, x_shear=x_shear, y_shear=y_shear)
-
-        angle = random.gauss(0, 15)
-        sign = rotation(sign, angle=angle)
-
-        factor = max(0.3, min(1.2, random.gauss(0.75, 0.4)))
-        sign = brightness(sign, factor=factor)
-
-        radius = max(0, min(5, int(random.gauss(2.5, 2))))
-        sign = blur(sign, radius=radius)
-
-        # # Blur the alpha channel of the sign to create a smoother transition when pasting
-        # alpha = sign.split()[-1]
-        # alpha_blurred = alpha.filter(ImageFilter.GaussianBlur(radius=3))
-        # sign.putalpha(alpha_blurred)
-
-        # Create a copy of the background to paste the sign onto
-        composite = background.copy()
-
-        # Randomly position the sign on the background
-        max_x = composite.width - sign.width
-        max_y = composite.height - sign.height
-        x = random.randint(0, max_x)
-        y = random.randint(0, max_y)
-
-        # Paste the sign onto the background
-        sign = crop_to_content(sign)
-        composite.paste(sign, (x, y), sign)
+        background = background.copy()
+        background, (x, y, w, h) = place(sign, background)
+        background, _ = place(distractor, background)
 
         # Save the generated image
         output_filename = f'{images_path}/generated_{i}.png'
-        composite.save(output_filename)
+        background.save(output_filename)
 
         # Save the label in YOLO format
         label_filename = f'{labels_path}/generated_{i}.txt'
         with open(label_filename, 'w') as f:
             # Class index, normalized center x, normalized center y, normalized width, normalized height
             class_index = sindex
-            center_x = (x + sign.width / 2) / composite.width
-            center_y = (y + sign.height / 2) / composite.height
-            width = sign.width / composite.width
-            height = sign.height / composite.height
+            center_x = (x + w / 2) / background.width
+            center_y = (y + h / 2) / background.height
+            width = w / background.width
+            height = h / background.height
             f.write(f'{class_index} {center_x} {center_y} {width} {height}\n')
 
         print(f'\r{i + 1}/{n}', end="")
