@@ -90,7 +90,7 @@ def crop_to_content(image: Image.Image):
 
 
 def place(image: Image.Image, background: Image.Image):
-    width = max(0.05, min(0.18, random.gauss(0.15, 0.2)))
+    width = max(0.05, min(0.17, random.gauss(0.15, 0.2)))
     image = size(image, width=width, background=background)
 
     x_shear = max(-0.2, min(0.2, random.gauss(0, 0.1)))
